@@ -48,9 +48,7 @@ repos:
           - validate
         name: Type Check (ty)
         language: system
-        entry: ty
-        args:
-          - check
+        entry: mise run check:ty
         pass_filenames: false # whole project: errors span files
         types:
           - python

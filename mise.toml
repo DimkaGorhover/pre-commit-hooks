@@ -25,6 +25,12 @@ description = "run the test suite"
 dir = "{{config_root}}"
 run = "uv run pytest"
 
+[tasks."check:ty"]
+description = "type-check Python with ty"
+dir = "{{config_root}}"
+# uv run syncs the venv from uv.lock so ty sees the locked deps and Python version
+run = "uv run --quiet --frozen ty check"
+
 [tasks.pre-commit]
 description = "run pre-commit hooks on all files"
 dir = "{{config_root}}"

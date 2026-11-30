@@ -25,7 +25,7 @@ from pre_commit_hooks.util import project_dir
 if sys.version_info >= (3, 11):
     import tomllib
 else:
-    import tomli as tomllib  # ty: ignore[unresolved-import]
+    import tomli as tomllib  # ty: ignore[import-not-found]
 
 CATALOG = "catalog-info.yaml"
 HEADER = "# yaml-language-server: $schema=https://json.schemastore.org/catalog-info.json"

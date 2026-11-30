@@ -1,0 +1,2 @@
+# https://docs.astral.sh/ty/reference/configuration/
+# Python version and site-packages come from the venv the pre-commit hook runs ty in (mise run check:ty)
