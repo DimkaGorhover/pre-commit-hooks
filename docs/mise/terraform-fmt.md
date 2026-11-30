@@ -1,5 +1,12 @@
 # terraform fmt
 
+!!! warning "Prefer pre-commit-terraform"
+
+    Use [pre-commit-terraform](https://github.com/antonbabenko/pre-commit-terraform)
+    in real projects: the Terraform community maintains it and it covers many
+    more cases. This page is only an example of running the tool without
+    cloning a third-party hook repo.
+
 Formats Terraform files. Replaces `terraform_fmt` from
 [pre-commit-terraform](https://github.com/antonbabenko/pre-commit-terraform),
 which is a bash wrapper around the same command.

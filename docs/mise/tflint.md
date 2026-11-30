@@ -1,5 +1,12 @@
 # tflint
 
+!!! warning "Prefer pre-commit-terraform"
+
+    Use [pre-commit-terraform](https://github.com/antonbabenko/pre-commit-terraform)
+    in real projects: the Terraform community maintains it and it covers many
+    more cases. This page is only an example of running the tool without
+    cloning a third-party hook repo.
+
 Lints Terraform with [tflint](https://github.com/terraform-linters/tflint).
 Replaces `terraform_tflint` from
 [pre-commit-terraform](https://github.com/antonbabenko/pre-commit-terraform).
