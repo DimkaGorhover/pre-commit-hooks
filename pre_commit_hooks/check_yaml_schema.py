@@ -6,13 +6,20 @@ import re
 import sys
 import urllib.request
 from collections import defaultdict
+from functools import cache, partial
+from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import click
 import jsonschema
 import yaml
-from referencing import Registry, Resource
+from referencing import Registry, Resource, Specification
 from referencing.exceptions import Unresolvable
+from referencing.jsonschema import specification_with
+
+from pre_commit_hooks.util import project_dir
 
 HEADER = re.compile(r"^#\s*yaml-language-server:\s*\$schema=(\S+)\s*$")
 
@@ -33,7 +40,7 @@ Loader.add_implicit_resolver(
 
 def find_schema(filename: str) -> str | None:
     """Schema from the leading comment block's yaml-language-server header, or None."""
-    with open(filename, encoding="utf-8") as f:
+    with open(filename, encoding="utf-8-sig") as f:  # -sig: a BOM would hide the header
         for line in f:
             if not line.startswith("#"):
                 return None  # header must be in the leading comment block
@@ -44,28 +51,37 @@ def find_schema(filename: str) -> str | None:
                     raise ValueError(f"insecure http:// schema URL: {schema}")
                 if schema.startswith("https://"):
                     return schema
+                if schema.startswith("file://"):
+                    return os.path.realpath(url2pathname(urlparse(schema).path))
                 # local paths are relative to the YAML file, like yaml-language-server
                 return os.path.realpath(os.path.join(os.path.dirname(filename), schema))
     return None
 
 
+@cache  # every item behind a `$ref` would load the file again; callers never mutate
 def load_json(uri: str) -> Any:
     if uri.startswith("https://"):
         with urllib.request.urlopen(uri, timeout=30) as r:
             return json.load(r)
+    if uri.startswith("file://"):
+        uri = url2pathname(urlparse(uri).path)
     with open(uri, encoding="utf-8") as f:
         return json.load(f)
 
 
-def retrieve(uri: str) -> Resource:
-    """Fetches remote $refs; https only, like the header."""
-    if not uri.startswith("https://"):
-        raise ValueError(f"only https:// $refs are supported: {uri}")
-    return Resource.from_contents(load_json(uri))
+def retrieve(uri: str, dirs: tuple[str, ...], spec: Specification) -> Resource:
+    """Fetches $refs: https always, file:// only inside `dirs`.
 
-
-# ponytail: no on-disk schema cache, each run re-downloads https schemas; add one if runs get slow
-REGISTRY = Registry(retrieve=retrieve)
+    referencing doesn't say which schema asked, so a remote schema reached from a local one could
+    point anywhere on disk and get the file echoed in errors: `dirs` keeps that to repo files.
+    """
+    if uri.startswith("file://"):
+        path = os.path.realpath(url2pathname(urlparse(uri).path))
+        if not any(os.path.commonpath([d, path]) == d for d in dirs):
+            raise ValueError(f"file:// $ref outside the repo and the schema's directory: {uri}")
+    elif not uri.startswith("https://"):
+        raise ValueError(f"only https:// and file:// $refs are supported: {uri}")
+    return Resource.from_contents(load_json(uri), default_specification=spec)  # no $schema: root's draft
 
 
 @click.command()
@@ -93,7 +109,16 @@ def main(filenames: tuple[str, ...]) -> int:
             click.echo(f"{uri}: cannot load schema: {e}")
             retv = 1
             continue
-        validator = cls(schema, registry=REGISTRY, format_checker=cls.FORMAT_CHECKER)
+        remote = uri.startswith("https://")
+        base = uri if remote else Path(uri).as_uri()  # where relative $refs and a relative $id start
+        dirs = () if remote else (os.path.realpath(project_dir()), os.path.dirname(uri))
+        spec = specification_with(cls.META_SCHEMA["$id" if "$id" in cls.META_SCHEMA else "id"])  # draft 3/4: `id`
+        # ponytail: no on-disk schema cache, each run re-downloads https schemas; add one if runs get slow
+        registry = Registry(retrieve=partial(retrieve, dirs=dirs, spec=spec)).with_resource(
+            base, Resource.from_contents(schema, default_specification=spec)
+        )
+        # validate through a $ref, not the schema itself: drafts <= 7 ignore an $id beside a root $ref
+        validator = cls({"$ref": base}, registry=registry, format_checker=cls.FORMAT_CHECKER)
         for filename in files:
             try:
                 with open(filename, encoding="utf-8") as f:

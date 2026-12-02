@@ -28,11 +28,13 @@ Runs on the `pre-commit`, `pre-push` and `manual` stages, on YAML files.
 - Only the leading comment block is read. The header must appear before the
     first non-comment line, and files without it are skipped.
 - `https://` schemas are used as-is. `http://` schemas fail the hook.
-- Local schema paths are resolved relative to the YAML file, like
-    yaml-language-server does.
-- Files are grouped by schema and checked with
-    [check-jsonschema](https://github.com/python-jsonschema/check-jsonschema),
-    which runs once per schema.
+- Local schema paths (and `file://` URLs) are resolved relative to the YAML
+    file, like yaml-language-server does.
+- Files are grouped by schema, so each schema is loaded once per run.
+- `$ref`s may point to `https://` URLs or, for a local schema, to files
+    relative to it. A `file://` `$ref` must stay inside the repo or the local
+    schema's directory, so a remote schema in the chain can't read other files
+    on your machine. A remote schema can't `$ref` local files at all.
 - Multi-document files (`---`) are checked document by document, and errors
     name the document (`f.yaml[doc 2]::$.name: ...`).
 - A `$ref` that can't be fetched or found fails the file with
