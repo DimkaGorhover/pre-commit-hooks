@@ -136,9 +136,9 @@ def lowest(pin: str) -> str | None:
     return m.group() if m else None
 
 
-def to_cycle(version: str, cycles: list[str] | None) -> str:
-    """Longest known cycle that `version` belongs to; `major.minor` when offline or unknown."""
-    for c in sorted(cycles or (), key=len, reverse=True):
+def to_cycle(version: str, cycles: list[str]) -> str:
+    """Longest known cycle that `version` belongs to; `major.minor` when unknown."""
+    for c in sorted(cycles, key=len, reverse=True):
         if version == c or version.startswith(c + "."):
             return c
     return ".".join(version.split(".")[:2])
@@ -365,14 +365,12 @@ def resolve(
         except (UnknownProduct, OSError, *BAD_PAYLOAD) as e:
             errors.append(api_error(product, e))
             continue
-        if version and (rels is None or isinstance(pin, Nested)):  # offline guess or nested pin: fill a gap only
-            fallback[product] = to_cycle(version, [r["name"] for r in rels] if rels else None)
-        elif version and rels is not None:
-            pinned[product] = to_cycle(version, [r["name"] for r in rels])
+        if rels is None:  # offline, nothing cached: no guessing, `nodejs 20.11.0` is cycle `20`, not `20.11`
+            click.echo(f"{CATALOG}: {product}: nothing cached, skipped (--offline)")
+        elif version:  # nested pin: fills a gap only
+            (fallback if isinstance(pin, Nested) else pinned)[product] = to_cycle(version, [r["name"] for r in rels])
         elif rels:
             fallback[product] = latest(rels)
-        elif offline:
-            click.echo(f"{CATALOG}: {product}: no version pinned and nothing cached, skipped (--offline)")
     return pinned, fallback
 
 

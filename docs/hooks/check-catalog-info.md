@@ -85,10 +85,10 @@ catalog-info.yaml: terraform-gitlab: updated terraform@1.15 to terraform@1.16 (r
 
 ## Options
 
-| Option        | Default | Description                                                                                             |
-| ------------- | ------- | ------------------------------------------------------------------------------------------------------- |
-| `--offline`   | off     | No API calls: repo pins plus any cached API response; unpinned products with nothing cached are skipped |
-| `--cache-ttl` | `86400` | Seconds an endoflife.date API response stays cached                                                     |
+| Option        | Default | Description                                                                       |
+| ------------- | ------- | --------------------------------------------------------------------------------- |
+| `--offline`   | off     | No API calls: only cached API responses; products with nothing cached are skipped |
+| `--cache-ttl` | `86400` | Seconds an endoflife.date API response stays cached                               |
 
 ## Run manually
 

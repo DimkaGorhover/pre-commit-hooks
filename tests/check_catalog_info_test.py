@@ -241,8 +241,8 @@ def test_latest():
         ("3.12.4", ["3.13", "3.12"], "3.12"),
         ("20.11.0", ["22", "20"], "20"),
         ("20.1", ["2"], "20.1"),
-        ("1.16.0", None, "1.16"),
-        ("21", None, "21"),
+        ("1.16.0", [], "1.16"),
+        ("21", [], "21"),
     ),
 )
 def test_to_cycle(version, cycles, expected):
@@ -565,9 +565,10 @@ def test_offline(repo):
         os.remove(os.path.join(cci.cache_dir(), f))
     write(repo, {"catalog-info.yaml": HEADER + COMPONENT, "go.mod": "go 1.24.2\n", "a.py": ""})
     result = run("--offline")
-    assert result.exit_code == 1
-    assert "python: no version pinned and nothing cached, skipped (--offline)" in result.output
-    assert "endoflife.date/products: go@1.24\n" in catalog(repo)
+    assert result.exit_code == 0  # nothing to change
+    assert "python: nothing cached, skipped (--offline)" in result.output
+    assert "go: nothing cached, skipped (--offline)" in result.output  # pinned, but a guessed cycle could be wrong
+    assert "endoflife.date/products" not in catalog(repo)
 
 
 def test_cache_ttl_option(repo, monkeypatch):
