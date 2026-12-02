@@ -25,6 +25,8 @@ CYCLES = {
     "composer": ["2.8", "2.2"],
     "terraform": ["1.16", "1.15"],
     "gitlab": ["19.3", "19.2"],
+    "gradle": ["8.10", "7.6"],
+    "eclipse-temurin": ["25", "21"],
 }
 
 
@@ -483,6 +485,33 @@ def test_nested_pin_fills_gap(repo):
     write(repo, {"catalog-info.yaml": HEADER + COMPONENT, "services/api/go.mod": "go 1.24.2\n"})
     assert run().exit_code == 1
     assert "endoflife.date/products: go@1.24\n" in catalog(repo)
+
+
+def test_root_gradle_wrapper_updates_cycle(repo):
+    write(
+        repo,
+        {
+            "catalog-info.yaml": annotated("gradle@7.6"),
+            "build.gradle": "",
+            "gradle/wrapper/gradle-wrapper.properties": "distributionUrl=gradle-8.10.2-bin.zip\n",
+            "services/a/gradle/wrapper/gradle-wrapper.properties": "distributionUrl=gradle-7.6-bin.zip\n",
+        },
+    )
+    assert run().exit_code == 1
+    assert "endoflife.date/products: eclipse-temurin@25,gradle@8.10\n" in catalog(repo)
+
+
+def test_nested_terraform_module_never_overwrites(repo):
+    write(
+        repo,
+        {
+            "catalog-info.yaml": annotated("terraform@1.16"),
+            "main.tf": "",
+            "modules/m/versions.tf": 'terraform {\n  required_version = ">= 1.15"\n}\n',
+        },
+    )
+    assert run().exit_code == 0
+    assert catalog(repo) == annotated("terraform@1.16")
 
 
 def test_sorts_annotation(repo):

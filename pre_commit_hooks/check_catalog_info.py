@@ -249,7 +249,6 @@ def detect(root: str, files: list[str]) -> dict[str, str | None]:
         return pin(name, lambda p: first_line(root, p))
 
     manager = pin("package.json", lambda p: dig(load_json(root, p), "packageManager")) or ""
-    tf = "\n".join(read(root, f) or "" for f in files if f.endswith(".tf"))
     tools = tool_pins(root)
     found: dict[str, str | None] = {}
 
@@ -293,11 +292,24 @@ def detect(root: str, files: list[str]) -> dict[str, str | None]:
         found["eclipse-temurin"] = best(
             pin("build.gradle", toolchain), pin("build.gradle.kts", toolchain), found.get("eclipse-temurin")
         )
-        found["gradle"] = pin("gradle-wrapper.properties", lambda p: search(r"gradle-(\d+(?:\.\d+)*)-", read(root, p)))
+
+        def wrapper(p: str) -> str | None:
+            return search(r"gradle-(\d+(?:\.\d+)*)-", read(root, p))
+
+        # the wrapper always sits two levels down, so pin() alone would mark the root one Nested
+        found["gradle"] = best(
+            wrapper("gradle/wrapper/gradle-wrapper.properties"), pin("gradle-wrapper.properties", wrapper)
+        )
     if has("*.tf"):
+
+        def required(nested: bool) -> str | None:
+            tf = "\n".join(read(root, f) or "" for f in files if f.endswith(".tf") and ("/" in f) == nested)
+            value = search(r'^\s*required_version\s*=\s*"([^"]+)"', tf)
+            return Nested(value) if value and nested else value
+
         tofu = ".opentofu-version" in names or "opentofu" in tools
-        found["opentofu" if tofu else "terraform"] = (line(".opentofu-version") if tofu else None) or search(
-            r'^\s*required_version\s*=\s*"([^"]+)"', tf
+        found["opentofu" if tofu else "terraform"] = best(
+            line(".opentofu-version") if tofu else None, required(nested=False), required(nested=True)
         )
     if "Gemfile" in names:
         found["ruby"] = line(".ruby-version")
