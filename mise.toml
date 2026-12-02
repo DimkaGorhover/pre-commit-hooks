@@ -56,7 +56,6 @@ set -euo pipefail
 v="${usage_version}"
 [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z, got: $v" >&2; exit 1; }
 uv version "$v"
-# only pins of this repo; docs/superpowers holds historical plans
-git ls-files -z README.md 'docs/*.md' ':!docs/superpowers' |
+git ls-files -z README.md 'docs/*.md' |
   xargs -0 perl -0pi -e 's{(repo: https://github\.com/DimkaGorhover/pre-commit-hooks\n\s+rev: )[^\n]*}{${1}v'"$v"'}g'
 '''
