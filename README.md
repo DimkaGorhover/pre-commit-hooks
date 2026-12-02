@@ -25,7 +25,7 @@ Add the repo to `.pre-commit-config.yaml` and pick the hooks you want:
 ```yaml
 repos:
   - repo: https://github.com/DimkaGorhover/pre-commit-hooks
-    rev: v0.2.0
+    rev: v0.2.1
     hooks:
       - id: check-symlinks-outside-repo
       - id: check-agent-files-tokens

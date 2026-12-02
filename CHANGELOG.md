@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.1] - 2026-12-02
+
+### 🐛 Fixed
+
+- **check-yaml-schema:** 📐 Unquoted values like `22:22` or `1:20.5` are read as strings, as yaml-language-server reads them, instead of base-60 numbers — no more false "is not of type 'string'" errors on port mappings and times
+- **check-catalog-info:** 📇 `--offline` with nothing cached skips a pinned product instead of writing a guessed cycle that may not exist (`nodejs@20.11` instead of `nodejs@20`)
+- **check-catalog-info:** 📇 The Gradle wrapper in `gradle/wrapper/` now updates an existing `gradle` cycle, and a Terraform `required_version` from a nested module only fills a gap instead of overwriting the annotation
+- **check-agent-files-tokens:** 🧮 A file that is not UTF-8 is reported instead of crashing the hook and leaving the remaining files unchecked
+
 ## [0.2.0] - 2026-12-02
 
 ### 💥 Breaking
