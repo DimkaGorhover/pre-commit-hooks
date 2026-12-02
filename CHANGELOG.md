@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.2.0] - 2026-12-02
+
+### 💥 Breaking
+
+- **check-symlinks-outside-repo:** 🔗 `--format` now takes only `plain` or `csv` (csv inside an AI agent, plain otherwise); `table` and `tree` are gone, along with the `rich` dependency they pulled into every hook environment. Configs passing `--format=table` or `--format=tree` now fail with "invalid choice" — switch them to `--format=plain` or `--format=csv`
+
+### 🐛 Fixed
+
+- **check-yaml-schema:** 📐 Local schemas split across files work: relative `$ref`s and a relative `$id` resolve against the schema file, also for draft 4–7 schemas whose root is a `$ref`
+- **check-yaml-schema:** 📐 A `$ref` target without a `$schema` line no longer crashes the hook
+- **check-yaml-schema:** 📐 Files starting with a UTF-8 BOM and `$schema=file://...` headers are now validated instead of being skipped or failing with "No such file"
+- **check-yaml-schema:** 📐 Each `$ref` target is loaded once per run instead of once per item that uses it
+- **check-catalog-info:** 📇 Monorepos get their real versions: `go.mod`, `pom.xml`, Gradle, `rust-toolchain.toml`, `package.json`, `composer.json`, `pyproject.toml` and the version dotfiles are found below the repo root. A version from a nested file only fills a gap in `endoflife.date/products` and never overwrites a cycle you set; pin it in `mise.toml` or `.tool-versions` to force it
+- **check-catalog-info:** 📇 A Gradle build without a Java toolchain no longer drops the Java version taken from `pom.xml`
+- **check-catalog-info:** 📇 A product listed without `@cycle` gets one filled in instead of failing with "missing @cycle"
+- **check-catalog-info:** 📇 A dead or hanging network costs one API timeout per run instead of one per product — commits no longer stall for minutes offline; an HTTP error for one product no longer blocks the others
+- **check-symlinks-outside-repo:** 🔗 On Windows, a symlink to another drive is reported as outside the repo instead of crashing the hook
+
+### 🔒 Security
+
+- **check-yaml-schema:** 📐 `file://` `$ref`s must stay inside the repo or the local schema's directory, so a remote schema reached through the chain can't make the hook print other files from your machine
+
+### 📚 Documentation
+
+- 📖 The terraform validate page runs it through a mise task and recommends pre-commit-terraform for more Terraform hooks
+
 ## [0.1.0] - 2026-11-12
 
 First release.
