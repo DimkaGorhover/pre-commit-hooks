@@ -58,10 +58,13 @@ def test_main_missing_local_schema(tmpdir):
 
 def test_main_yaml_1_2_scalars(tmpdir):
     tmpdir.join("schema.json").write(
-        '{"required": ["on"], "properties": {"d": {"type": "string"}, "y": {"type": "string"}}}'
+        '{"required": ["on"], "properties": {"d": {"type": "string"}, "y": {"type": "string"},'
+        ' "t": {"type": "string"}, "f": {"type": "string"}, "i": {"type": "integer"}}}'
     )
     f = tmpdir.join("f.yaml")
-    f.write("# yaml-language-server: $schema=schema.json\non: x\nd: 2024-01-01\ny: yes\n")
+    f.write(
+        "# yaml-language-server: $schema=schema.json\non: x\nd: 2024-01-01\ny: yes\nt: 22:22\nf: 1:20.5\ni: 1_000\n"
+    )
     assert run(str(f)) == 0
 
 

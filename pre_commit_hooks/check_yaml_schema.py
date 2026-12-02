@@ -25,12 +25,17 @@ HEADER = re.compile(r"^#\s*yaml-language-server:\s*\$schema=(\S+)\s*$")
 
 
 class Loader(yaml.SafeLoader):
-    """SafeLoader with YAML 1.2 scalars: dates stay strings, only true/false are bools."""
+    """SafeLoader with YAML 1.2 scalars: dates stay strings, only true/false are bools, `22:22` is no base-60 number."""
 
 
 DROPPED = ("tag:yaml.org,2002:timestamp", "tag:yaml.org,2002:bool")
+NUMBERS = ("tag:yaml.org,2002:int", "tag:yaml.org,2002:float")
 Loader.yaml_implicit_resolvers = {
-    key: [(tag, regexp) for tag, regexp in resolvers if tag not in DROPPED]
+    key: [
+        (tag, re.compile("(?!.*:)" + regexp.pattern, regexp.flags) if tag in NUMBERS else regexp)
+        for tag, regexp in resolvers
+        if tag not in DROPPED
+    ]
     for key, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
 }
 Loader.add_implicit_resolver(
