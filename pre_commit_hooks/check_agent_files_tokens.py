@@ -22,8 +22,13 @@ def main(filenames: tuple[str, ...], max_tokens: int, encoding: str) -> int:
         sys.exit(1)
     retv = 0
     for filename in filenames:
-        with open(filename, encoding="utf-8") as f:
-            tokens = len(enc.encode(f.read(), disallowed_special=()))
+        try:
+            with open(filename, encoding="utf-8") as f:
+                tokens = len(enc.encode(f.read(), disallowed_special=()))
+        except UnicodeDecodeError:
+            click.echo(f"{filename}: not valid UTF-8")
+            retv = 1
+            continue
         if tokens > max_tokens:
             click.echo(f"{filename}: {tokens} tokens > {max_tokens} (move details into on-demand files)")
             retv = 1

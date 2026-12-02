@@ -29,6 +29,17 @@ def test_main(tmpdir, content, expected):
     assert run(str(f)) == expected
 
 
+def test_main_not_utf8(tmpdir):
+    bad = tmpdir.join("AGENTS.md")
+    bad.write_binary(b"caf\xe9\n")
+    big = tmpdir.join("CLAUDE.md")
+    big.write("word " * 3000)
+    result = CliRunner().invoke(main, (str(bad), str(big)))
+    assert result.exit_code == 1
+    assert "not valid UTF-8" in result.output
+    assert "CLAUDE.md" in result.output  # later files still checked
+
+
 def test_main_max_tokens(tmpdir):
     f = tmpdir.join("CLAUDE.md")
     f.write("word " * 10)
