@@ -75,8 +75,9 @@ def write_cache(path: str, data: bytes) -> None:
                 os.remove(tmp)
 
 
-# product -> fetch error, for the rest of this run
+# fetch errors for the rest of this run: HTTP errors per product, connection errors under NETWORK for all
 FETCH_FAILED: dict[str, OSError] = {}
+NETWORK = ""  # not a valid product name, so it can't clash
 
 
 def releases(product: str, ttl: int, offline: bool = False) -> list[dict] | None:
@@ -102,12 +103,13 @@ def releases(product: str, ttl: int, offline: bool = False) -> list[dict] | None
     if offline:
         return cached
     try:
-        if product in FETCH_FAILED:  # don't wait out the timeout again for every entity
-            raise FETCH_FAILED[product]
+        failed = FETCH_FAILED.get(product) or FETCH_FAILED.get(NETWORK)
+        if failed:  # don't wait out the timeout again for every entity or product
+            raise failed
         with urllib.request.urlopen(API.format(product), timeout=30) as r:
             data = r.read()
     except OSError as e:  # HTTPError and URLError are OSErrors
-        FETCH_FAILED[product] = e
+        FETCH_FAILED.setdefault(product if hasattr(e, "code") else NETWORK, e)  # HTTPError: the server answered
         if getattr(e, "code", None) == 404:
             raise UnknownProduct(product) from None
         if cached is not None:
@@ -222,6 +224,10 @@ def tool_pins(root: str) -> dict[str, str]:
     return {TOOL_ALIASES.get(tool, tool): pin for tool, pin in pins.items()}
 
 
+class Nested(str):
+    """A pin from a file below the repo root (a monorepo service, an example): fills a gap, never overwrites."""
+
+
 def detect(root: str, files: list[str]) -> dict[str, str | None]:
     """Products used in the repo -> their pinned version (None when unpinned)."""
     names = {os.path.basename(f) for f in files}
@@ -229,19 +235,34 @@ def detect(root: str, files: list[str]) -> dict[str, str | None]:
     def has(*patterns: str) -> bool:
         return any(fnmatch(n, p) for n in names for p in patterns)
 
-    package = load_json(root, "package.json")
-    manager = dig(package, "packageManager") or ""
+    def pin(name: str, parse) -> str | None:
+        """`parse(path)` for `name` at the root, else its shallowest copy below it, marked Nested."""
+        path = min((f for f in files if os.path.basename(f) == name), key=lambda f: f.count("/"), default=name)
+        value = parse(path)
+        return Nested(value) if value and "/" in path else value
+
+    def best(*pins: str | None) -> str | None:
+        """First root pin, else the first nested one."""
+        return next((p for p in pins if p and not isinstance(p, Nested)), next((p for p in pins if p), None))
+
+    def line(name: str) -> str | None:
+        return pin(name, lambda p: first_line(root, p))
+
+    manager = pin("package.json", lambda p: dig(load_json(root, p), "packageManager")) or ""
     tf = "\n".join(read(root, f) or "" for f in files if f.endswith(".tf"))
     tools = tool_pins(root)
     found: dict[str, str | None] = {}
 
     if has("*.py", "pyproject.toml"):
-        found["python"] = first_line(root, ".python-version") or dig(
-            load_toml(root, "pyproject.toml"), "project", "requires-python"
+        found["python"] = best(
+            line(".python-version"),
+            pin("pyproject.toml", lambda p: dig(load_toml(root, p), "project", "requires-python")),
         )
     if "package.json" in names:
-        found["nodejs"] = (
-            first_line(root, ".nvmrc") or first_line(root, ".node-version") or dig(package, "engines", "node")
+        found["nodejs"] = best(
+            line(".nvmrc"),
+            line(".node-version"),
+            pin("package.json", lambda p: dig(load_json(root, p), "engines", "node")),
         )
     for product, lockfiles in (
         ("pnpm", ("pnpm-lock.yaml",)),
@@ -249,33 +270,39 @@ def detect(root: str, files: list[str]) -> dict[str, str | None]:
         ("bun", ("bun.lock", "bun.lockb")),
     ):
         if has(*lockfiles):
-            found[product] = manager.partition("@")[2] if manager.startswith(product + "@") else None
+            version = manager.partition("@")[2] if manager.startswith(product + "@") else None
+            found[product] = Nested(version) if version and isinstance(manager, Nested) else version
     if has("deno.json", "deno.jsonc"):
         found["deno"] = None
     if "go.mod" in names:
-        found["go"] = search(r"^go\s+(\S+)", read(root, "go.mod"))
+        found["go"] = pin("go.mod", lambda p: search(r"^go\s+(\S+)", read(root, p)))
     if has("composer.json", "*.php"):
-        found["php"] = dig(load_json(root, "composer.json"), "require", "php")
+        found["php"] = pin("composer.json", lambda p: dig(load_json(root, p), "require", "php"))
         found["composer"] = None
     if "pom.xml" in names:
-        found["eclipse-temurin"] = search(r"<maven\.compiler\.release>\s*(\d+)", read(root, "pom.xml"))
+        found["eclipse-temurin"] = pin(
+            "pom.xml", lambda p: search(r"<maven\.compiler\.release>\s*(\d+)", read(root, p))
+        )
         found["apache-maven"] = None
     if has("build.gradle", "build.gradle.kts"):
-        gradle = (read(root, "build.gradle") or "") + (read(root, "build.gradle.kts") or "")
-        found["eclipse-temurin"] = search(r"JavaLanguageVersion\.of\((\d+)\)", gradle)
-        found["gradle"] = search(
-            r"gradle-(\d+(?:\.\d+)*)-",
-            read(root, os.path.join("gradle", "wrapper", "gradle-wrapper.properties")),
+
+        def toolchain(p: str) -> str | None:
+            return search(r"JavaLanguageVersion\.of\((\d+)\)", read(root, p))
+
+        # found.get: a Gradle build without a toolchain keeps the Java version pom.xml gave
+        found["eclipse-temurin"] = best(
+            pin("build.gradle", toolchain), pin("build.gradle.kts", toolchain), found.get("eclipse-temurin")
         )
+        found["gradle"] = pin("gradle-wrapper.properties", lambda p: search(r"gradle-(\d+(?:\.\d+)*)-", read(root, p)))
     if has("*.tf"):
         tofu = ".opentofu-version" in names or "opentofu" in tools
-        found["opentofu" if tofu else "terraform"] = (
-            first_line(root, ".opentofu-version") if tofu else None
-        ) or search(r'^\s*required_version\s*=\s*"([^"]+)"', tf)
+        found["opentofu" if tofu else "terraform"] = (line(".opentofu-version") if tofu else None) or search(
+            r'^\s*required_version\s*=\s*"([^"]+)"', tf
+        )
     if "Gemfile" in names:
-        found["ruby"] = first_line(root, ".ruby-version")
+        found["ruby"] = line(".ruby-version")
     if "Cargo.toml" in names:
-        found["rust"] = dig(load_toml(root, "rust-toolchain.toml"), "toolchain", "channel")
+        found["rust"] = pin("rust-toolchain.toml", lambda p: dig(load_toml(root, p), "toolchain", "channel"))
 
     for product in found:
         if lowest(tools.get(product, "")):  # exact mise/asdf pin beats a range like `>= 1.11`
@@ -326,8 +353,8 @@ def resolve(
         except (UnknownProduct, OSError, *BAD_PAYLOAD) as e:
             errors.append(api_error(product, e))
             continue
-        if version and rels is None:  # offline, nothing cached: a guess may fill a gap, never overwrite
-            fallback[product] = to_cycle(version, None)
+        if version and (rels is None or isinstance(pin, Nested)):  # offline guess or nested pin: fill a gap only
+            fallback[product] = to_cycle(version, [r["name"] for r in rels] if rels else None)
         elif version and rels is not None:
             pinned[product] = to_cycle(version, [r["name"] for r in rels])
         elif rels:
@@ -342,7 +369,7 @@ def merge(
 ) -> dict[str, str]:
     products = dict(existing)
     for product, cycle in fallback.items():
-        if product not in products:
+        if not products.get(product):  # missing, or listed without @cycle
             products[product] = cycle
             fixes.append(f"added {product}@{cycle} to {ANNOTATION}")
     for product, cycle in pinned.items():

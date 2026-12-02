@@ -48,14 +48,22 @@ Runs on every commit (`always_run`, no filenames) on the `pre-commit`,
     - the cycle comes from a repo pin: `mise.toml` / `.tool-versions` first,
         then `.python-version`, `requires-python`, `.nvmrc`, `engines.node`,
         `packageManager`, `go.mod`, `require.php`, `required_version`, ...;
-    - a pinned cycle that differs from the annotation is rewritten;
-    - an unpinned product gets the newest non-EOL cycle, but only when it is
-        missing from the annotation;
+    - pin files are read at the repo root; when there is none, the shallowest
+        copy below it is used (`services/api/go.mod` in a monorepo);
+    - a pinned cycle from the root (or `mise.toml` / `.tool-versions`) that
+        differs from the annotation is rewritten;
+    - a pin from below the root, like an unpinned product, only fills a gap:
+        it is used when the product is missing from the annotation or has no
+        `@cycle`, and never overwrites one. To force a cycle in a monorepo, pin
+        it in `mise.toml` or `.tool-versions`;
+    - an unpinned product gets the newest non-EOL cycle;
     - products the hook cannot detect (e.g. `gitlab@19.3`) are kept;
     - every `product@cycle` is checked against
         `https://endoflife.date/api/v1/products/<product>/`.
 - API responses are cached in `$TMPDIR/pre-commit-hooks-endoflife/`. A stale
-    entry is still used when the API is unreachable. The cache is only used
+    entry is still used when the API is unreachable. After the first
+    connection failure the hook stops calling the API for the rest of the run,
+    so a dead network costs one timeout, not one per product. The cache is only used
     when its directory is owned by you and is not a symlink; otherwise the hook
     runs without a cache.
 - A file that is already valid is never rewritten; when it is, comments,

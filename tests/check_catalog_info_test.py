@@ -343,6 +343,26 @@ def test_tool_pins(repo):
         ({"Gemfile": "", ".ruby-version": "3.3.5\n"}, {"ruby": "3.3.5"}),
         ({"Cargo.toml": "", "rust-toolchain.toml": '[toolchain]\nchannel = "1.82.0"\n'}, {"rust": "1.82.0"}),
         ({"node_modules/x/a.py": "", ".gitignore": "node_modules/\n"}, {}),  # ignored files
+        ({"services/api/go.mod": "module x\n\ngo 1.21\n"}, {"go": "1.21"}),  # monorepo: read where found
+        (
+            {
+                "services/api/pyproject.toml": '[project]\nrequires-python = ">=3.9"\n',
+                "services/api/.python-version": "3.12\n",
+            },
+            {"python": "3.12"},  # nested dotfile beats nested range, like at the root
+        ),
+        (
+            {"pyproject.toml": '[project]\nrequires-python = ">=3.11"\n', "tools/x/.python-version": "3.12\n"},
+            {"python": ">=3.11"},  # root pin beats a nested one
+        ),
+        (
+            {"go.mod": "go 1.24\n", "tools/go.mod": "go 1.21\n"},
+            {"go": "1.24"},  # shallowest wins
+        ),
+        (
+            {"pom.xml": "<maven.compiler.release>21</maven.compiler.release>", "build.gradle": ""},
+            {"eclipse-temurin": "21", "apache-maven": None, "gradle": None},  # gradle without toolchain
+        ),
     ),
 )
 def test_detect(repo, files, expected):
@@ -436,6 +456,33 @@ def test_rewrites_stale_cycle_keeps_extra_products(repo):
 def test_unpinned_keeps_existing_cycle(repo):
     write(repo, {"catalog-info.yaml": annotated("python@3.11"), "a.py": ""})
     assert run().exit_code == 0
+
+
+def test_fills_missing_cycle(repo):
+    write(repo, {"catalog-info.yaml": annotated("python"), "a.py": ""})
+    result = run()
+    assert result.exit_code == 1
+    assert "endoflife.date/products: python@3.14\n" in catalog(repo)
+    assert run().exit_code == 0
+
+
+@pytest.mark.parametrize(
+    "files",
+    (
+        {"examples/demo/go.mod": "go 1.18\n"},
+        {"services/a/go.mod": "go 1.21\n", "services/b/go.mod": "go 1.25\n"},
+    ),
+)
+def test_nested_pin_never_overwrites(repo, files):
+    write(repo, {"catalog-info.yaml": annotated("go@1.24"), **files})
+    assert run().exit_code == 0
+    assert catalog(repo) == annotated("go@1.24")
+
+
+def test_nested_pin_fills_gap(repo):
+    write(repo, {"catalog-info.yaml": HEADER + COMPONENT, "services/api/go.mod": "go 1.24.2\n"})
+    assert run().exit_code == 1
+    assert "endoflife.date/products: go@1.24\n" in catalog(repo)
 
 
 def test_sorts_annotation(repo):
@@ -657,7 +704,33 @@ def test_releases_remembers_fetch_failure(tmp_path, monkeypatch):
         raise urllib.error.URLError("blackholed")
 
     monkeypatch.setattr(urllib.request, "urlopen", unreachable)
-    for _ in range(3):
+    for product in ("python", "python", "nodejs"):  # one blackholed fetch is enough for every product
         with pytest.raises(urllib.error.URLError):
-            cci.releases("python", 1000)
+            cci.releases(product, 1000)
     assert len(calls) == 1
+
+
+def test_releases_server_error_does_not_block_other_products(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    def server_error(url, timeout):
+        raise urllib.error.HTTPError(url, 500, "Server Error", Message(), None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", server_error)
+    with pytest.raises(urllib.error.HTTPError):
+        cci.releases("odd", 1000)
+    serve(monkeypatch, ["3.14"])
+    assert newest("python", 1000) == "3.14"
+
+
+def test_releases_404_does_not_block_other_products(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    def not_found(url, timeout):
+        raise urllib.error.HTTPError(url, 404, "Not Found", Message(), None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", not_found)
+    with pytest.raises(cci.UnknownProduct):
+        cci.releases("nope", 1000)
+    serve(monkeypatch, ["3.14"])
+    assert newest("python", 1000) == "3.14"
