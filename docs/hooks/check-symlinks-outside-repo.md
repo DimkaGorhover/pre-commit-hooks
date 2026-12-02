@@ -45,14 +45,6 @@ check for symlinks pointing outside repo.................................Failed
 hosts: points outside repo -> /etc/hosts
 ```
 
-Run directly in a terminal, the hook prints a tree instead:
-
-```console
-$ check-symlinks-outside-repo hosts
-Symlinks pointing outside repo
-└── 🔗 hosts -> /etc/hosts
-```
-
 Inside an AI agent it prints CSV:
 
 ```console
@@ -62,19 +54,12 @@ hosts,/etc/hosts
 
 ## Options
 
-| Option     | Default                                                       | Description                                      |
-| ---------- | ------------------------------------------------------------- | ------------------------------------------------ |
-| `--format` | `csv` in an AI agent, `tree` on a terminal, `plain` otherwise | Output format: `plain`, `csv`, `table` or `tree` |
-
-prek and CI capture hook output, so there the default is `plain`.
+| Option     | Default                                 | Description                     |
+| ---------- | --------------------------------------- | ------------------------------- |
+| `--format` | `csv` in an AI agent, `plain` otherwise | Output format: `plain` or `csv` |
 
 - `plain` prints one `path: points outside repo -> target` line per link.
-- `tree` groups links by directory (📁) and shows each as `🔗 name -> target`.
-- `table` is a two-column `File | Target` table.
 - `csv` has a `file,target` header and one row per link, for machine parsing.
-
-`table` and `tree` fall back to `plain` when stdout can't encode their box
-characters and emoji (e.g. an ASCII or cp1252 console).
 
 The hook counts as running in an AI agent when any of these variables is
 non-empty: `CLAUDECODE`, `CURSOR_AGENT`, `CODEX_SANDBOX`, `CODEX_THREAD_ID`,
@@ -82,7 +67,7 @@ non-empty: `CLAUDECODE`, `CURSOR_AGENT`, `CODEX_SANDBOX`, `CODEX_THREAD_ID`,
 
 ```yaml
       - id: check-symlinks-outside-repo
-        args: [--format=table]
+        args: [--format=csv]
 ```
 
 ## Run manually
