@@ -9,7 +9,7 @@ between projects, where the plugin list had started to drift.
 ```yaml
 repos:
   - repo: https://github.com/DimkaGorhover/pre-commit-hooks
-    rev: v0.2.1
+    rev: v0.2.2
     hooks:
       - id: mdformat
 ```

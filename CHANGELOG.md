@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.2] - 2026-12-06
+
+### 🐛 Fixed
+
+- **check-catalog-info:** 📇 An `.nvmrc` like `lts/*` no longer hides the Node version from `engines.node` in `package.json`; pins without a version number are skipped instead of resolving to the newest cycle
+- **check-catalog-info:** 📇 An asdf `golang` pin in `.tool-versions` now sets the `go` cycle, like a mise `go` pin does
+- **check-catalog-info:** 📇 Running the hook outside a git repo prints "not a git repo" instead of a Python traceback
+
 ## [0.2.1] - 2026-12-02
 
 ### 🐛 Fixed
