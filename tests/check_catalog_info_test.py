@@ -292,13 +292,14 @@ def test_tool_pins(repo):
     write(
         repo,
         {
-            ".tool-versions": "nodejs 18.0.0\njava temurin-17.0.1\n",
+            ".tool-versions": "nodejs 18.0.0\njava temurin-17.0.1\ngolang 1.24.1\n",
             "mise.toml": '[tools]\nnode = ["22", "20"]\nmaven = {version = "3.9"}\n',
         },
     )
     assert cci.tool_pins(str(repo)) == {
         "nodejs": "22",
         "eclipse-temurin": "temurin-17.0.1",
+        "go": "1.24.1",
         "apache-maven": "3.9",
     }
 
@@ -315,6 +316,7 @@ def test_tool_pins(repo):
         ),
         ({"package.json": '{"packageManager": "yarn@4.4.1"}', "bun.lockb": ""}, {"nodejs": None, "bun": None}),
         ({"packages/app/package.json": "{}", ".nvmrc": "v22.1.0\n"}, {"nodejs": "v22.1.0"}),  # monorepo
+        ({"package.json": '{"engines": {"node": ">=20"}}', ".nvmrc": "lts/*\n"}, {"nodejs": ">=20"}),
         ({"deno.json": "{}"}, {"deno": None}),
         ({"go.mod": "module x\n\ngo 1.24.2\n"}, {"go": "1.24.2"}),
         ({"composer.json": '{"require": {"php": "^8.3"}}'}, {"php": "^8.3", "composer": None}),

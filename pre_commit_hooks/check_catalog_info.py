@@ -37,7 +37,7 @@ PRODUCT = re.compile(r"^[a-z0-9][a-z0-9.+-]*$")
 VERSION = re.compile(r"\d+(?:\.\d+)*")
 BAD_PAYLOAD = (ValueError, KeyError, TypeError)  # malformed JSON or unexpected shape
 # mise / asdf tool name -> endoflife.date product
-TOOL_ALIASES = {"node": "nodejs", "java": "eclipse-temurin", "maven": "apache-maven"}
+TOOL_ALIASES = {"node": "nodejs", "golang": "go", "java": "eclipse-temurin", "maven": "apache-maven"}
 
 
 class UnknownProduct(Exception):
@@ -242,8 +242,9 @@ def detect(root: str, files: list[str]) -> dict[str, str | None]:
         return Nested(value) if value and "/" in path else value
 
     def best(*pins: str | None) -> str | None:
-        """First root pin, else the first nested one."""
-        return next((p for p in pins if p and not isinstance(p, Nested)), next((p for p in pins if p), None))
+        """First root pin, else the first nested one; pins without a version (`lts/*`) are skipped."""
+        pins = tuple(p for p in pins if p and lowest(p))
+        return next((p for p in pins if not isinstance(p, Nested)), next(iter(pins), None))
 
     def line(name: str) -> str | None:
         return pin(name, lambda p: first_line(root, p))
