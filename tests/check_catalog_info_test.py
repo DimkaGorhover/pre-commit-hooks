@@ -117,6 +117,14 @@ def catalog(root) -> str:
     return (root / "catalog-info.yaml").read_text()
 
 
+def test_not_a_git_repo(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "catalog-info.yaml").write_text(HEADER + COMPONENT)
+    result = run()
+    assert result.exit_code == 1
+    assert result.output == "catalog-info.yaml: not a git repo\n"
+
+
 def test_missing_file(repo):
     result = run()
     assert result.exit_code == 1

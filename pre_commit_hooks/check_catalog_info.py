@@ -475,7 +475,12 @@ def main(offline: bool, cache_ttl: int) -> int:
         if doc.get("kind") not in EOL_KINDS:
             continue
         if resolved is None:  # detection and API lookups only when an entity needs them
-            resolved = resolve(detect(root, repo_files(root)), offline, cache_ttl, errors)
+            try:
+                files = repo_files(root)
+            except (OSError, subprocess.CalledProcessError):  # git missing / not a repo
+                click.echo(f"{CATALOG}: not a git repo")
+                sys.exit(1)
+            resolved = resolve(detect(root, files), offline, cache_ttl, errors)
         annotations = meta.get("annotations")
         if annotations is not None and not isinstance(annotations, dict):
             errors.append(f"{meta['name']}: metadata.annotations must be a mapping")
